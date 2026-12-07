@@ -98,7 +98,9 @@ export default function BooksPayrollPage() {
       </Card>
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {data && data.entries.length === 0 ? <EmptyState title="No payroll entries yet" description="Record pay when you run payroll for the period." /> : null}
+      {data && data.entries.length === 0 ? (
+        <EmptyState art="coins" artPx={7} title="No payroll entries yet" description="Record pay when you run payroll for the period." />
+      ) : null}
       <div className="grid gap-2">
         {data?.entries.map((entry) => (
           <div key={entry.id} className="nines-row sm:flex sm:justify-between">

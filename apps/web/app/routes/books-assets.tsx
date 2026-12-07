@@ -83,7 +83,9 @@ export default function BooksAssetsPage() {
       </Card>
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {data && data.assets.length === 0 ? <EmptyState title="No fixed assets yet" description="Add equipment when you capitalize a purchase." /> : null}
+      {data && data.assets.length === 0 ? (
+        <EmptyState art="plug" artPx={7} title="No fixed assets yet" description="Add equipment when you capitalize a purchase." />
+      ) : null}
       <div className="grid gap-2">
         {data?.assets.map((asset) => (
           <div key={asset.id} className="nines-row sm:flex sm:justify-between">

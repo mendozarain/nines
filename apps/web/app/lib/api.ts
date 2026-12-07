@@ -1,3 +1,5 @@
+import { DEMO_MODE, handleDemoApi } from "~/lib/demo-api";
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -11,6 +13,9 @@ export function isMissingEndpoint(error: unknown) {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (DEMO_MODE) {
+    return handleDemoApi<T>(path, init);
+  }
   const response = await fetch(path, {
     ...init,
     credentials: "include",

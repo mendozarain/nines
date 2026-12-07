@@ -109,7 +109,12 @@ export default function FuelDeliveriesPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.deliveries.length === 0 ? (
-        <EmptyState title="No deliveries yet" description="Log the next fuel drop when the truck arrives." />
+        <EmptyState
+          art="drum"
+          artPx={7}
+          title="No deliveries yet this month"
+          description="Log the next supplier drop-off and we’ll match it to your tank levels."
+        />
       ) : null}
       <div className="grid gap-2">
         {data?.deliveries.map((delivery) => (

@@ -105,7 +105,12 @@ export default function CashPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.reconciliations.length === 0 ? (
-        <EmptyState title="No reconciliations yet" description="When you close the day, count the cash and save it here." />
+        <EmptyState
+          art="coins"
+          artPx={8}
+          title="No reconciliations yet"
+          description="When you close the day, count the cash and save it here."
+        />
       ) : null}
       <div className="grid gap-2">
         {data?.reconciliations.map((row) => (

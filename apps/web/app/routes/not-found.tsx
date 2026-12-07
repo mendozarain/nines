@@ -1,18 +1,29 @@
 import { Link } from "react-router";
+import { PixelArt } from "~/components/pixel-art";
 import { Button } from "~/components/ui/button";
 
 export function meta() {
-  return [{ title: "Not found · Nines" }];
+  return [{ title: "404 · Nines" }];
 }
 
 export default function NotFound() {
   return (
-    <div className="grid gap-3">
-      <h1 className="text-2xl font-semibold">That page is not in Nines</h1>
-      <p className="text-sm text-muted-foreground">Go back to the dashboard and pick a section from the menu.</p>
-      <Button asChild className="w-fit">
-        <Link to="/">Back to dashboard</Link>
-      </Button>
+    <div className="nines-panel mx-auto my-8 flex max-w-xl flex-col items-center px-6 py-14 text-center">
+      <PixelArt kind="cat" px={10} className="mb-4" />
+      <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
+        404 · nothing at this pump
+      </h1>
+      <p className="mt-2 max-w-sm text-[13.5px] text-muted-foreground">
+        The station cat looked everywhere. This page moved or never existed.
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <Button asChild>
+          <Link to="/">Back to Today</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/sales">Open Sales</Link>
+        </Button>
+      </div>
     </div>
   );
 }

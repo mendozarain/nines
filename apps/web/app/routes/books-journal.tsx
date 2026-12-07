@@ -98,7 +98,9 @@ export default function BooksJournalPage() {
       </Card>
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {data && data.entries.length === 0 ? <EmptyState title="No journal entries yet" description="Post a simple debit/credit when you need a manual adjustment." /> : null}
+      {data && data.entries.length === 0 ? (
+        <EmptyState art="receipt" artPx={7} title="No journal entries yet" description="Post a simple debit/credit when you need a manual adjustment." />
+      ) : null}
       <div className="grid gap-3">
         {data?.entries.map((entry) => (
           <div key={entry.id} className="nines-row">

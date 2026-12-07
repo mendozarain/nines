@@ -50,7 +50,12 @@ export default function BooksPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.accounts.length === 0 ? (
-        <EmptyState title="No accounts yet" description="Accounts are created when you finish setup." />
+        <EmptyState
+          art="plug"
+          artPx={8}
+          title="No accounts yet"
+          description="Accounts are created when you finish setup."
+        />
       ) : null}
       <div className="nines-panel overflow-x-auto">
         <table className="w-full text-sm">

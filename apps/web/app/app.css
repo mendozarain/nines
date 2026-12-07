@@ -1,90 +1,179 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, [data-theme="dark"] *));
 
 /*
-  Nines Design System — Ofacc+ (Figma Mt4SWTPaVSKfjeaZEP4Wjs)
+  Nines Design System v1 — "Pixel"
+  Near-black panels in dark mode, crisp white cards in light mode,
+  thin 1-px hairlines, stat tiles, segmented block meters, pixel-grid charts,
+  blue/cyan data series, inverse active pills, and Geist + Geist Mono.
   See apps/web/DESIGN.md
 */
-:root {
+:root,
+[data-theme="light"] {
   --radius: 0.625rem;
-  --radius-frame: 1.5rem;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --radius-panel: 1.125rem;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --background: #f3f5f7;
-  --foreground: #111111;
-  --card: #ffffff;
-  --card-foreground: #111111;
-  --popover: #ffffff;
-  --popover-foreground: #111111;
-  --primary: #0094ff;
-  --primary-foreground: #ffffff;
-  --secondary: #f3f4f6;
-  --secondary-foreground: #111111;
-  --muted: #f3f4f6;
-  --muted-foreground: #6b7280;
-  --accent: #f3f4f6;
-  --accent-foreground: #111111;
-  --destructive: #dc2626;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #0094ff;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #6b7280;
-  --chart: #0094ff;
-  --surface-hover: #f3f4f6;
-  --success-bg: #ecfdf5;
-  --success-fg: #065f46;
-  --warning-bg: #fff1f2;
-  --warning-fg: #9f1239;
-  --neutral-bg: #f3f4f6;
-  --neutral-fg: #374151;
-  --accent-soft: #d3e3fd;
-  --frame-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px rgba(16, 24, 40, 0.06);
+  /* Pixel tokens — light */
+  --bg: #f5f5f6;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --surface-3: #ececef;
+  --overlay: rgba(0, 0, 0, 0.03);
+  --line: #e7e7ea;
+  --line-2: #dadadf;
+  --line-dash: #e2e2e6;
+
+  --text: #0a0a0b;
+  --text-2: #3a3a40;
+  --text-muted: #6e6e78;
+  --faint: #a6a6ae;
+
+  --inv-bg: #0a0a0b;
+  --inv-text: #ffffff;
+
+  --blue: #1f5bf0;
+  --blue-2: #1747c4;
+  --cyan: #0ea2d1;
+  --slate: #71717a;
+  --lime: #9bd411;
+  --s1: var(--blue);
+  --s2: var(--cyan);
+  --s3: #a1a1aa;
+  --s4: #6e4cf5;
+
+  --pos: #12a15e;
+  --pos-bg: #e7f7ee;
+  --warn: #b86e00;
+  --warn-bg: #fdf3e1;
+  --neg: #d93036;
+  --neg-bg: #fdebeb;
+  --info-bg: #e9f0ff;
+  --empty: #e6e6ea;
+  --panel-shadow: 0 1px 2px rgba(10, 10, 11, 0.04);
+
+  /* Semantic shadcn/Tailwind mappings */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--inv-bg);
+  --primary-foreground: var(--inv-text);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--text);
+  --destructive: var(--neg);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--blue);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-muted);
+  --chart: var(--s1);
+  --surface-hover: var(--surface-2);
+  --success-bg: var(--pos-bg);
+  --success-fg: var(--pos);
+  --warning-bg: var(--warn-bg);
+  --warning-fg: var(--warn);
+  --danger-bg: var(--neg-bg);
+  --danger-fg: var(--neg);
+  --neutral-bg: var(--surface-3);
+  --neutral-fg: var(--text-2);
+  --accent-soft: var(--info-bg);
+  color-scheme: light;
 }
 
-.dark {
-  --background: #0f1115;
-  --foreground: #f9fafb;
-  --card: #171a21;
-  --card-foreground: #f9fafb;
-  --popover: #171a21;
-  --popover-foreground: #f9fafb;
-  --primary: #0a84ff;
-  --primary-foreground: #ffffff;
-  --secondary: #1f2430;
-  --secondary-foreground: #f9fafb;
-  --muted: #1f2430;
-  --muted-foreground: #9ca3af;
-  --accent: #1f2430;
-  --accent-foreground: #f9fafb;
-  --destructive: #f87171;
-  --border: #2a3140;
-  --input: #2a3140;
-  --ring: #0a84ff;
-  --sidebar: #141821;
-  --sidebar-foreground: #9ca3af;
-  --chart: #0a84ff;
-  --surface-hover: #1f2430;
-  --accent-soft: #1e3a5f;
-  --success-bg: #052e1c;
-  --success-fg: #6ee7b7;
-  --warning-bg: #3f0d1a;
-  --warning-fg: #fda4af;
-  --neutral-bg: #1f2430;
-  --neutral-fg: #d1d5db;
-  --frame-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
+.dark,
+[data-theme="dark"] {
+  /* Pixel tokens — dark */
+  --bg: #070708;
+  --surface: #0f0f11;
+  --surface-2: #17171a;
+  --surface-3: #1f1f23;
+  --overlay: rgba(255, 255, 255, 0.04);
+  --line: #232327;
+  --line-2: #2e2e33;
+  --line-dash: #2a2a2f;
+
+  --text: #f4f4f5;
+  --text-2: #c4c4ca;
+  --text-muted: #85858f;
+  --faint: #55555d;
+
+  --inv-bg: #f4f4f5;
+  --inv-text: #0a0a0b;
+
+  --blue: #2f6bff;
+  --blue-2: #1e4fd8;
+  --cyan: #22b8e6;
+  --slate: #a1a1aa;
+  --lime: #c6f432;
+  --s1: var(--blue);
+  --s2: var(--cyan);
+  --s3: #9c9ca6;
+  --s4: #7c5cff;
+
+  --pos: #3dd68c;
+  --pos-bg: rgba(61, 214, 140, 0.12);
+  --warn: #f5a524;
+  --warn-bg: rgba(245, 165, 36, 0.12);
+  --neg: #ff5c63;
+  --neg-bg: rgba(255, 92, 99, 0.12);
+  --info-bg: rgba(47, 107, 255, 0.14);
+  --empty: #26262b;
+  --panel-shadow: none;
+
+  /* Semantic shadcn/Tailwind mappings */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--inv-bg);
+  --primary-foreground: var(--inv-text);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--text);
+  --destructive: var(--neg);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--blue);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-muted);
+  --chart: var(--s1);
+  --surface-hover: var(--surface-2);
+  --success-bg: var(--pos-bg);
+  --success-fg: var(--pos);
+  --warning-bg: var(--warn-bg);
+  --warning-fg: var(--warn);
+  --danger-bg: var(--neg-bg);
+  --danger-fg: var(--neg);
+  --neutral-bg: var(--surface-3);
+  --neutral-fg: var(--text-2);
+  --accent-soft: var(--info-bg);
+  color-scheme: dark;
 }
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
-  --radius-2xl: var(--radius-frame);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: var(--radius-panel);
+  --radius-2xl: var(--radius-panel);
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -107,13 +196,19 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-chart: var(--chart);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-success-bg: var(--success-bg);
   --color-success-fg: var(--success-fg);
   --color-warning-bg: var(--warning-bg);
   --color-warning-fg: var(--warning-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
   --color-neutral-bg: var(--neutral-bg);
   --color-neutral-fg: var(--neutral-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-brand-blue: var(--blue);
+  --color-brand-cyan: var(--cyan);
 }
 
 @layer base {
@@ -122,7 +217,7 @@
   }
   html {
     font-family: var(--font-sans);
-    letter-spacing: -0.011em;
+    letter-spacing: -0.01em;
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -130,36 +225,71 @@
   }
   .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
+    letter-spacing: -0.035em;
   }
   button,
   a,
   input,
   select,
   textarea {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+}
+
+@keyframes pixel-blink {
+  0%,
+  100% {
+    background-color: var(--empty);
+  }
+  50% {
+    background-color: var(--surface-3);
   }
 }
 
 @layer utilities {
-  .nines-frame {
-    background: var(--card);
-    box-shadow: var(--frame-shadow);
+  .nines-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--panel-shadow);
+  }
+  .nines-tile {
+    background: var(--surface-2);
+    border-radius: 10px;
   }
   .nines-row {
-    @apply transition-colors hover:bg-surface-hover/70;
+    @apply rounded-[12px] border border-border bg-card px-4 py-3 transition-colors hover:bg-surface-2/80;
   }
-  .nines-panel {
-    @apply overflow-hidden rounded-2xl border border-border/80 bg-card;
+  .nines-table-row {
+    @apply border-b border-border transition-colors last:border-0 hover:bg-[var(--overlay)];
   }
   .nines-metric {
-    @apply block rounded-xl px-1 py-1 transition-colors hover:bg-surface-hover/70;
+    @apply block rounded-[18px] border border-border bg-card transition-colors hover:border-[var(--line-2)];
+    box-shadow: var(--panel-shadow);
   }
   .nines-table-head {
-    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
+    @apply px-3 py-2.5 text-left text-[12px] font-medium text-muted-foreground;
   }
   .nines-table-cell {
-    @apply px-4 py-4 align-middle text-sm;
+    @apply px-3 py-3.5 align-middle text-[13.5px] tabular-nums;
+  }
+  .pixel-grid-bg {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 54px,
+      var(--line-dash) 54px 55px
+    );
+  }
+  .pixel-blink {
+    animation: pixel-blink 1.4s ease-in-out infinite;
+  }
+  .pixel-end-line {
+    height: 1px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--line-2) 0 4px,
+      transparent 4px 8px
+    );
   }
 }
 

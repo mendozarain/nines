@@ -34,7 +34,9 @@ export default function ShiftsPage() {
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.length === 0 ? (
         <EmptyState
-          title="No shifts yet"
+          art="pump"
+          artPx={7}
+          title="Pumps are warming up"
           description="When a cashier closes a shift, record the pump meters here."
           action={
             <Button asChild>

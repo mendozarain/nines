@@ -102,7 +102,9 @@ export default function FuelDipsPage() {
       </Card>
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {data && data.dips.length === 0 ? <EmptyState title="No dips yet" description="Record a stick reading after the shift or delivery." /> : null}
+      {data && data.dips.length === 0 ? (
+        <EmptyState art="drum" artPx={7} title="No dips yet" description="Record a stick reading after the shift or delivery." />
+      ) : null}
       <div className="grid gap-2">
         {data?.dips.map((dip) => {
           const variance = BigInt(dip.physicalCentilitres) - BigInt(dip.bookClosingCentilitres);

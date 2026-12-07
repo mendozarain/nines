@@ -4,13 +4,13 @@ import { cn } from "~/lib/utils";
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div className="relative w-full overflow-x-auto">
-      <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      <table className={cn("w-full caption-bottom border-collapse text-[13.5px]", className)} {...props} />
     </div>
   );
 }
 
 function TableHeader(props: React.ComponentProps<"thead">) {
-  return <thead className="[&_tr]:border-b" {...props} />;
+  return <thead className="[&_tr]:border-b [&_tr]:border-border" {...props} />;
 }
 
 function TableBody(props: React.ComponentProps<"tbody">) {
@@ -18,15 +18,20 @@ function TableBody(props: React.ComponentProps<"tbody">) {
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
-  return <tr className={cn("border-b transition-colors", className)} {...props} />;
+  return <tr className={cn("border-b border-border transition-colors hover:bg-[var(--overlay)]", className)} {...props} />;
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
-  return <th className={cn("h-10 px-3 text-left align-middle font-medium text-muted-foreground", className)} {...props} />;
+  return (
+    <th
+      className={cn("px-3 py-2.5 text-left align-middle text-[12px] font-medium text-muted-foreground", className)}
+      {...props}
+    />
+  );
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td className={cn("p-3 align-middle", className)} {...props} />;
+  return <td className={cn("px-3 py-3 align-middle tabular-nums", className)} {...props} />;
 }
 
 export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell };

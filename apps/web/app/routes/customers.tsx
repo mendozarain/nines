@@ -10,6 +10,7 @@ import {
 } from "@nines/shared";
 import { Field, FormError } from "~/components/field";
 import { EmptyState, LoadingBlock, PageHeader } from "~/components/page";
+import { BlockMeter, EndOfList } from "~/components/pixel-viz";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -200,27 +201,48 @@ export default function CustomersPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.customers.length === 0 ? (
-        <EmptyState title="No customers yet" description="Add a customer when someone buys on account or needs a named invoice." />
+        <EmptyState
+          art="coins"
+          artPx={8}
+          title="Nobody owes you a peso"
+          description="Add a customer when someone buys on account or needs a named invoice."
+        />
       ) : null}
       <div className="grid gap-2">
-        {data?.customers.map((customer) => (
-          <Link
-            key={customer.id}
-            to={`/customers/${customer.id}`}
-            className="flex flex-col gap-1 nines-row sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div>
-              <p className="font-medium">{customer.name}</p>
-              <p className="text-sm text-muted-foreground">
-                {customer.phone || "No phone"}
-                {customer.allowsCharge === false ? " · Cash only" : ""}
-                {customer.isSeniorOrPwd ? " · SC/PWD" : ""}
-              </p>
-            </div>
-            <p className="font-medium">{describeBalance(customer.balanceCentavos, "receivable")}</p>
-          </Link>
-        ))}
+        {data?.customers.map((customer) => {
+          const limit = BigInt(customer.creditLimitCentavos || "0");
+          const bal = BigInt(customer.balanceCentavos || "0");
+          const pct = limit > 0n ? Math.min(100, Math.round(Number((bal * 100n) / limit))) : null;
+          return (
+            <Link
+              key={customer.id}
+              to={`/customers/${customer.id}`}
+              className="nines-row flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-foreground">{customer.name}</p>
+                <p className="text-[12.5px] text-muted-foreground">
+                  {customer.tin ? <span className="font-mono">TIN {customer.tin} · </span> : null}
+                  {customer.phone || "No phone"}
+                  {customer.allowsCharge === false ? " · Cash only" : ""}
+                  {customer.isSeniorOrPwd ? " · SC/PWD" : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                {pct != null ? (
+                  <div className="hidden w-36 sm:block">
+                    <BlockMeter total={14} percent={pct} tone={pct >= 85 ? "warn" : "blue"} size="sm" />
+                  </div>
+                ) : null}
+                <p className="font-semibold tabular-nums">{describeBalance(customer.balanceCentavos, "receivable")}</p>
+              </div>
+            </Link>
+          );
+        })}
       </div>
+      {data && data.customers.length > 0 ? (
+        <EndOfList label={`That’s everyone · ${data.customers.length} customer${data.customers.length === 1 ? "" : "s"}`} />
+      ) : null}
     </div>
   );
 }

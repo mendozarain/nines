@@ -71,7 +71,12 @@ export default function PayablesPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.suppliers.length === 0 ? (
-        <EmptyState title="No suppliers yet" description="Add your fuel supplier to track deliveries and what you still owe." />
+        <EmptyState
+          art="receipt"
+          artPx={8}
+          title="No suppliers yet"
+          description="Add your suppliers to track bills and what you still owe."
+        />
       ) : null}
       <div className="grid gap-2">
         {data?.suppliers.map((supplier) => (

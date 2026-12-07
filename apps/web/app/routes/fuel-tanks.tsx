@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatLitres } from "@nines/shared";
 import { Field, FormError } from "~/components/field";
 import { EmptyState, LoadingBlock, PageHeader } from "~/components/page";
+import { BlockMeter } from "~/components/pixel-viz";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -87,20 +88,40 @@ export default function FuelTanksPage() {
       </Card>
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {data && data.tanks.length === 0 ? <EmptyState title="No tanks yet" description="Add a tank for each fuel storage vessel on site." /> : null}
-      <div className="grid gap-2">
-        {data?.tanks.map((tank) => (
-          <div key={tank.id} className="nines-row sm:flex sm:items-center sm:justify-between">
-            <div>
-              <p className="font-medium">{tank.name}</p>
-              <p className="text-sm text-muted-foreground">{tank.productName || tank.productId}</p>
+      {data && data.tanks.length === 0 ? (
+        <EmptyState
+          art="drum"
+          artPx={7}
+          title="No tanks yet"
+          description="Add a tank for each fuel storage vessel on site."
+        />
+      ) : null}
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {data?.tanks.map((tank) => {
+          const cap = BigInt(tank.capacityCentilitres || "0");
+          const book = BigInt(tank.bookCentilitres || "0");
+          const pct = cap > 0n ? Math.min(100, Math.round(Number((book * 100n) / cap))) : 0;
+          const tone = pct <= 25 ? "neg" : pct <= 45 ? "warn" : "blue";
+          return (
+            <div key={tank.id} className="nines-panel p-5">
+              <div className="mb-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-foreground">{tank.name}</p>
+                  <p className="text-[12.5px] text-muted-foreground">{tank.productName || tank.productId}</p>
+                </div>
+                <span className="text-[13px] font-semibold tabular-nums text-foreground">{pct}%</span>
+              </div>
+              <BlockMeter
+                total={20}
+                percent={pct}
+                tone={tone}
+                size="sm"
+                label={`Book ${formatLitres(tank.bookCentilitres)} L`}
+                valueText={cap > 0n ? `of ${formatLitres(tank.capacityCentilitres)} L` : undefined}
+              />
             </div>
-            <p className="text-sm tabular-nums">
-              Book {formatLitres(tank.bookCentilitres)} L
-              {tank.capacityCentilitres !== "0" ? ` / ${formatLitres(tank.capacityCentilitres)} L` : ""}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

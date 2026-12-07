@@ -1,10 +1,25 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router";
-import { AlertTriangle, ArrowRight, Search, Wallet } from "lucide-react";
-import { describeOverShort, formatCentavos, formatDate } from "@nines/shared";
+import { Calendar, Clock, Download, Plus } from "lucide-react";
+import { describeOverShort, formatCentavos, formatDate, formatLitres } from "@nines/shared";
+import { PixelArt } from "~/components/pixel-art";
+import {
+  BlockMeter,
+  DottedTrendChart,
+  EndOfList,
+  PixelBarChart,
+  SegmentedControl,
+  SeriesSquare,
+  StatTile,
+  type MeterTone,
+  type PixelBarItem,
+} from "~/components/pixel-viz";
 import { EmptyState, LoadingBlock } from "~/components/page";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { api } from "~/lib/api";
+import type { CustomerDetail, CustomerSummary, Dashboard, MonthlyReport, Tank } from "~/lib/types";
 import { useFetch } from "~/lib/use-fetch";
-import type { Dashboard } from "~/lib/types";
 import { cn } from "~/lib/utils";
 import type { AppShellContext } from "~/routes/app-layout";
 
@@ -18,324 +33,841 @@ function fuelEnabled(me: AppShellContext) {
   return me.station.industry === "FUEL_STATION" || me.station.industry == null;
 }
 
-function greetingName(name: string) {
-  const first = name.trim().split(/\s+/)[0];
-  return first || "there";
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] || "there";
 }
 
-function timeGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-function isPositiveCentavos(value: string) {
+function toBigInt(value?: string | null): bigint {
   try {
-    return BigInt(value) > 0n;
+    return BigInt(value ?? "0");
   } catch {
-    return false;
+    return 0n;
   }
 }
 
-function isCashShort(value: string) {
+function formatCompactPesos(centavos: string): string {
+  const num = Number(toBigInt(centavos)) / 100;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? "−" : "";
+  if (abs >= 1_000_000) return `${sign}₱${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 10_000) return `${sign}₱${(abs / 1_000).toFixed(1)}K`;
+  return formatCentavos(centavos);
+}
+
+function formatSplitPesos(centavos: string): { whole: string; frac: string } {
+  const full = formatCentavos(centavos);
+  const dot = full.lastIndexOf(".");
+  if (dot === -1) return { whole: full, frac: "" };
+  return { whole: full.slice(0, dot), frac: full.slice(dot) };
+}
+
+function formatCompactLitres(centilitres: string): string {
+  const litres = Number(toBigInt(centilitres)) / 100;
+  if (litres >= 1000) return `${(litres / 1000).toFixed(1)}K L`;
+  return `${Math.round(litres).toLocaleString()} L`;
+}
+
+function shortDate(iso: string): string {
+  if (!iso) return "";
   try {
-    return BigInt(value) < 0n;
+    const dt = new Date(`${iso}T00:00:00`);
+    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   } catch {
-    return false;
+    return iso;
   }
 }
 
-type AlertItem = {
+function creditPercent(customer: CustomerSummary): number | null {
+  const limit = toBigInt(customer.creditLimitCentavos);
+  if (customer.allowsCharge === false || limit <= 0n) return null;
+  const balance = toBigInt(customer.balanceCentavos);
+  if (balance <= 0n) return 0;
+  return Math.min(100, Math.round(Number((balance * 100n) / limit)));
+}
+
+type CustomerFilter = "all" | "owed" | "near";
+
+type TodoItem = {
   id: string;
   title: string;
-  detail: string;
+  subtitle: string;
+  amount: string;
+  amountTone?: "neg" | "default";
+  actionLabel: string;
+  actionPrimary?: boolean;
   href: string;
-  tone: "danger" | "warn";
 };
 
 export default function DashboardPage() {
   const me = useOutletContext<AppShellContext>();
   const fuel = fuelEnabled(me);
+
   const { data, error, loading } = useFetch<Dashboard>("/api/dashboard");
-  const hello = `${timeGreeting()}, ${greetingName(me.user?.name ?? "")}`;
+  const customersRes = useFetch<{ outstandingCentavos: string; customers: CustomerSummary[] }>("/api/customers", {
+    fallback: { outstandingCentavos: "0", customers: [] },
+  });
+  const monthlyRes = useFetch<MonthlyReport>(me.month ? `/api/reports/monthly?month=${me.month}` : null, {
+    gracefulEmpty: true,
+  });
+  const tanksRes = useFetch<{ tanks: Tank[] }>(fuel ? "/api/fuel/tanks" : null, {
+    fallback: { tanks: [] },
+  });
 
-  const alerts: AlertItem[] = [];
-  if (data) {
-    if (isCashShort(data.todayOverShortCentavos)) {
-      alerts.push({
+  const [barMetric, setBarMetric] = useState<"pesos" | "liters">("pesos");
+  const [customerFilter, setCustomerFilter] = useState<CustomerFilter>("all");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<CustomerDetail | null>(null);
+
+  const customers = customersRes.data?.customers ?? [];
+
+  const filteredCustomers = useMemo(() => {
+    if (customerFilter === "owed") {
+      return customers.filter((c) => toBigInt(c.balanceCentavos) > 0n);
+    }
+    if (customerFilter === "near") {
+      return customers.filter((c) => {
+        const pct = creditPercent(c);
+        return pct != null && pct >= 70;
+      });
+    }
+    return customers;
+  }, [customers, customerFilter]);
+
+  useEffect(() => {
+    if (filteredCustomers.length === 0) {
+      setSelectedCustomerId(null);
+      return;
+    }
+    if (!selectedCustomerId || !filteredCustomers.some((c) => c.id === selectedCustomerId)) {
+      const top =
+        filteredCustomers.find((c) => toBigInt(c.balanceCentavos) > 0n) ?? filteredCustomers[0];
+      setSelectedCustomerId(top.id);
+    }
+  }, [filteredCustomers, selectedCustomerId]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedCustomerId) {
+      setSelectedDetail(null);
+      return;
+    }
+    api<CustomerDetail>(`/api/customers/${selectedCustomerId}`)
+      .then((detail) => {
+        if (active) setSelectedDetail(detail);
+      })
+      .catch(() => {
+        if (active) setSelectedDetail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCustomerId]);
+
+  const selectedSummary = useMemo(
+    () => customers.find((c) => c.id === selectedCustomerId) ?? null,
+    [customers, selectedCustomerId],
+  );
+
+  // Build actionable To-do list from live data
+  const todos = useMemo<TodoItem[]>(() => {
+    const items: TodoItem[] = [];
+
+    const topOwed = [...customers]
+      .filter((c) => toBigInt(c.balanceCentavos) > 0n)
+      .sort((a, b) => (toBigInt(b.balanceCentavos) > toBigInt(a.balanceCentavos) ? 1 : -1))[0];
+
+    if (topOwed) {
+      const pct = creditPercent(topOwed);
+      items.push({
+        id: "collect",
+        title: `Collect from ${topOwed.name}`,
+        subtitle: pct != null && pct >= 80 ? `${pct}% of credit limit used` : "Open customer balance",
+        amount: formatCentavos(topOwed.balanceCentavos),
+        actionLabel: "Record",
+        actionPrimary: true,
+        href: `/customers/${topOwed.id}`,
+      });
+    }
+
+    if (data && toBigInt(data.todayOverShortCentavos) < 0n) {
+      const short = describeOverShort(data.todayOverShortCentavos);
+      items.push({
         id: "cash-short",
-        title: "Cash short today",
-        detail: `${describeOverShort(data.todayOverShortCentavos).label} vs expected tender.`,
-        href: "/cash",
-        tone: "danger",
+        title: fuel ? "Shift cash is short" : "Drawer cash is short",
+        subtitle: "Check the drawer count before closing",
+        amount: short.label,
+        amountTone: "neg",
+        actionLabel: "Review",
+        href: fuel ? "/shifts" : "/cash",
       });
     }
-    if (isPositiveCentavos(data.receivablesCentavos)) {
-      alerts.push({
-        id: "receivables",
-        title: "Customers still owe",
-        detail: `${formatCentavos(data.receivablesCentavos)} in open charges.`,
-        href: "/customers",
-        tone: "warn",
-      });
-    }
-    if (isPositiveCentavos(data.payablesCentavos)) {
-      alerts.push({
-        id: "payables",
-        title: "Bills still to pay",
-        detail: `${formatCentavos(data.payablesCentavos)} owed to suppliers.`,
-        href: "/payables",
-        tone: "warn",
-      });
-    }
-  }
 
-  const narrative = data
-    ? `Today you’ve booked ${formatCentavos(data.todaySalesCentavos)} in sales and ${formatCentavos(data.todayExpensesCentavos)} in expenses. Cash is ${describeOverShort(data.todayOverShortCentavos).label.toLowerCase()}. Customers still owe ${formatCentavos(data.receivablesCentavos)}.`
-    : null;
+    if (fuel && tanksRes.data?.tanks) {
+      const lowTank = tanksRes.data.tanks.find((tank) => {
+        const cap = toBigInt(tank.capacityCentilitres);
+        const book = toBigInt(tank.bookCentilitres);
+        return cap > 0n && Number((book * 100n) / cap) <= 30;
+      });
+      if (lowTank) {
+        const cap = toBigInt(lowTank.capacityCentilitres);
+        const book = toBigInt(lowTank.bookCentilitres);
+        const pct = cap > 0n ? Math.round(Number((book * 100n) / cap)) : 0;
+        items.push({
+          id: `tank-${lowTank.id}`,
+          title: `Order ${lowTank.productName || lowTank.name}`,
+          subtitle: `${lowTank.name} at ${pct}%`,
+          amount: `${formatLitres(lowTank.bookCentilitres)} L`,
+          actionLabel: "Order",
+          href: "/fuel/deliveries",
+        });
+      }
+    }
+
+    if (data && toBigInt(data.payablesCentavos) > 0n && items.length < 3) {
+      items.push({
+        id: "payables",
+        title: "Review supplier bills",
+        subtitle: "Open payables due",
+        amount: formatCentavos(data.payablesCentavos),
+        actionLabel: "Open",
+        href: "/payables",
+      });
+    }
+
+    return items.slice(0, 3);
+  }, [customers, data, fuel, tanksRes.data]);
+
+  // Tender / account split for Cash panel
+  const tenderMeters = useMemo(() => {
+    const cash = Number(toBigInt(monthlyRes.data?.cashCentavos ?? data?.todaySalesCentavos ?? "0"));
+    const card = Number(toBigInt(monthlyRes.data?.cardCentavos ?? "0"));
+    const credit = Number(toBigInt(monthlyRes.data?.creditCentavos ?? data?.receivablesCentavos ?? "0"));
+    const total = Math.max(cash + card + credit, 1);
+
+    return [
+      {
+        label: "Cash drawer & safe",
+        amount: formatCompactPesos(String(Math.round(cash))),
+        pct: Math.round((cash / total) * 100),
+        tone: "blue" as MeterTone,
+      },
+      {
+        label: "Bank / card / GCash",
+        amount: formatCompactPesos(String(Math.round(card))),
+        pct: Math.round((card / total) * 100),
+        tone: "cyan" as MeterTone,
+      },
+      {
+        label: "On account (credit)",
+        amount: formatCompactPesos(String(Math.round(credit))),
+        pct: Math.round((credit / total) * 100),
+        tone: "slate" as MeterTone,
+      },
+    ];
+  }, [monthlyRes.data, data]);
+
+  // Pixel bar chart items
+  const barItems = useMemo<PixelBarItem[]>(() => {
+    const products = monthlyRes.data?.products ?? [];
+    if (fuel && products.length > 0) {
+      const tones: MeterTone[] = ["blue", "cyan", "slate", "violet"];
+      return products.slice(0, 4).map((prod, idx) => ({
+        label: prod.name,
+        value:
+          barMetric === "liters"
+            ? Number(toBigInt(prod.litresCentilitres))
+            : Number(toBigInt(prod.amountCentavos)),
+        valueLabel:
+          barMetric === "liters"
+            ? formatCompactLitres(prod.litresCentilitres)
+            : formatCompactPesos(prod.amountCentavos),
+        tone: tones[idx % tones.length],
+      }));
+    }
+    if (!data) return [];
+    return [
+      { label: "Sales", value: Number(toBigInt(data.monthSalesCentavos)), valueLabel: formatCompactPesos(data.monthSalesCentavos), tone: "blue" },
+      { label: "Net sales", value: Number(toBigInt(data.monthNetSalesCentavos)), valueLabel: formatCompactPesos(data.monthNetSalesCentavos), tone: "cyan" },
+      { label: "Receivables", value: Number(toBigInt(data.receivablesCentavos)), valueLabel: formatCompactPesos(data.receivablesCentavos), tone: "slate" },
+      { label: "Expenses", value: Number(toBigInt(data.monthExpensesCentavos)), valueLabel: formatCompactPesos(data.monthExpensesCentavos), tone: "violet" },
+    ];
+  }, [monthlyRes.data, data, fuel, barMetric]);
+
+  const totalMonthLitres = useMemo(() => {
+    const products = monthlyRes.data?.products ?? [];
+    const sum = products.reduce((acc, p) => acc + toBigInt(p.litresCentilitres), 0n);
+    return sum > 0n ? formatCompactLitres(String(sum)) : null;
+  }, [monthlyRes.data]);
+
+  const trendLabels = useMemo(() => (data?.series ?? []).map((pt) => shortDate(pt.date)), [data]);
+  const trendSeries = useMemo(() => {
+    const pts = data?.series ?? [];
+    const salesVals = pts.map((pt) => Number(toBigInt(pt.salesCentavos)) / 100);
+    const netVals = pts.map((pt) => (Number(toBigInt(pt.salesCentavos)) / 100) * 0.892);
+    return [
+      { name: "Gross sales", tone: "blue" as MeterTone, values: salesVals },
+      { name: "Net of VAT", tone: "cyan" as MeterTone, values: netVals },
+    ];
+  }, [data]);
+
+  const todaySalesSplit = formatSplitPesos(data?.todaySalesCentavos ?? "0");
+  const overShort = describeOverShort(data?.todayOverShortCentavos ?? "0");
+  const monthSalesNum = Number(toBigInt(data?.monthSalesCentavos));
+  const monthExpensesNum = Number(toBigInt(data?.monthExpensesCentavos));
+  const netRatioPct =
+    monthSalesNum > 0
+      ? Math.max(0, Math.min(100, Math.round(((monthSalesNum - monthExpensesNum) / monthSalesNum) * 100)))
+      : 0;
+
+  const todayFormatted = data?.today ? formatDate(data.today) : me.today ? formatDate(me.today) : "Today";
+  const businessNoun = fuel ? "the station" : "the business";
 
   return (
-    <div className="grid gap-8">
-      <section className="mx-auto flex w-full max-w-2xl flex-col items-center pt-2 text-center sm:pt-6">
-        <h1 className="text-[32px] font-bold leading-tight tracking-[-0.045em] text-foreground sm:text-[36px]">{hello}</h1>
-        <p className="mt-2 text-[15px] text-muted-foreground">Your books, summarized and ready to explore.</p>
-
-        <button
-          type="button"
-          onClick={() => me.openPalette?.()}
-          className="mt-6 flex h-12 w-full items-center gap-3 rounded-full border border-border bg-background px-4 text-left text-[14px] text-muted-foreground shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:bg-surface-hover"
-        >
-          <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span className="flex-1 truncate">Search invoices, customers, pages…</span>
-          <kbd className="hidden rounded-md border border-border bg-card px-1.5 text-[10px] sm:inline">⌘K</kbd>
-        </button>
-
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <ChipLink to="/sales/new">Create invoice</ChipLink>
-          <ChipLink to={fuel ? "/shifts/new" : "/cash"}>{fuel ? "Record a shift" : "Close the day"}</ChipLink>
-          <ChipLink to="/customers">Customers owed</ChipLink>
+    <div className="grid gap-4">
+      <div className="mb-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-foreground">Today</h1>
+          <p className="mt-1.5 text-[14px] text-muted-foreground">
+            {todayFormatted} · how {businessNoun} is doing and what needs you.
+          </p>
         </div>
-      </section>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline">
+            <Link to="/reports">
+              <Calendar className="h-4 w-4" />
+              Last 14 days
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/reports">
+              <Download className="h-4 w-4" />
+              Export
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={fuel ? "/shifts/new" : "/cash"}>
+              <Clock className="h-4 w-4" />
+              {fuel ? "Record shift" : "Close day"}
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/sales/new">
+              <Plus className="h-4 w-4" />
+              New sale
+            </Link>
+          </Button>
+        </div>
+      </div>
 
-      {loading ? <LoadingBlock /> : null}
-      {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
+      {loading ? <LoadingBlock label="Loading today’s books…" /> : null}
+      {error ? (
+        <div className="nines-panel border-[var(--neg)]/40 bg-[var(--neg-bg)] px-4 py-3 text-[13.5px] text-[var(--neg)]">
+          {error}
+        </div>
+      ) : null}
 
       {data ? (
         <>
-          <section className="mx-auto w-full max-w-3xl text-center">
-            <p className="text-[14px] leading-relaxed text-muted-foreground">{narrative}</p>
-            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-5">
-              <Metric value={formatCentavos(data.todaySalesCentavos)} label="Today’s sales" href="/sales" testId="today-sales" />
-              <Metric value={formatCentavos(data.todayExpensesCentavos)} label="Today’s expenses" href="/expenses" testId="today-expenses" />
-              <Metric
-                value={describeOverShort(data.todayOverShortCentavos).label}
-                label="Cash"
-                href="/cash"
-                testId="today-over-short"
-              />
-              <Metric value={formatCentavos(data.receivablesCentavos)} label="Receivables" href="/customers" />
-              <Metric value={formatCentavos(data.payablesCentavos)} label="Payables" href="/payables" className="col-span-2 sm:col-span-1" />
+          {/* Hero 3-column grid */}
+          <section className="grid gap-3.5 lg:grid-cols-[1.25fr_1fr_1fr]">
+            {/* 1. Today's Sales & Cash Position */}
+            <div className="nines-panel flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <b className="flex items-center gap-2 text-[14.5px] font-semibold">
+                    <SeriesSquare tone="blue" />
+                    Today’s sales
+                  </b>
+                  <Badge
+                    variant={
+                      overShort.tone === "short"
+                        ? "destructive"
+                        : overShort.tone === "over"
+                          ? "success"
+                          : "success"
+                    }
+                    dot
+                    data-testid="today-over-short"
+                  >
+                    {overShort.tone === "even" ? "Books balanced" : overShort.label}
+                  </Badge>
+                </div>
+
+                <div
+                  className="mt-2.5 text-[40px] font-semibold leading-none tracking-[-0.035em] tabular-nums text-foreground sm:text-[44px]"
+                  data-testid="today-sales"
+                >
+                  {todaySalesSplit.whole}
+                  {todaySalesSplit.frac ? (
+                    <small className="text-[0.5em] tracking-[-0.02em] text-[var(--faint)]">
+                      {todaySalesSplit.frac}
+                    </small>
+                  ) : null}
+                </div>
+
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+                  <span>
+                    Expenses today{" "}
+                    <b className="font-medium text-foreground" data-testid="today-expenses">
+                      {formatCentavos(data.todayExpensesCentavos)}
+                    </b>
+                  </span>
+                  <span>·</span>
+                  <span>{data.vatRegistered ? "VAT 12% inclusive" : "Non-VAT"}</span>
+                </p>
+              </div>
+
+              <div className="mt-5 grid gap-3">
+                {tenderMeters.map((meter) => (
+                  <BlockMeter
+                    key={meter.label}
+                    total={28}
+                    percent={meter.pct}
+                    tone={meter.tone}
+                    size="sm"
+                    label={meter.label}
+                    valueText={`${meter.amount} · ${meter.pct}%`}
+                  />
+                ))}
+              </div>
             </div>
-            <p className="mt-4 text-[11px] text-muted-foreground/80">
-              Books summary · updated {formatDate(data.today)}
-            </p>
+
+            {/* 2. Sales this month */}
+            <div className="nines-panel flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <b className="flex items-center gap-2 text-[14.5px] font-semibold">
+                    <SeriesSquare tone="blue" />
+                    Sales this month
+                  </b>
+                  <Badge variant="secondary">{data.month}</Badge>
+                </div>
+
+                <div className="mt-2 text-[32px] font-semibold leading-none tracking-[-0.035em] tabular-nums text-foreground">
+                  {formatCompactPesos(data.monthSalesCentavos)}
+                </div>
+
+                <div className="mt-4">
+                  <BlockMeter
+                    total={24}
+                    percent={netRatioPct}
+                    tone="blue"
+                    label="Margin after expenses"
+                    valueText={`${netRatioPct}%`}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 gap-1.5">
+                <StatTile label="Expenses" value={formatCompactPesos(data.monthExpensesCentavos)} />
+                <StatTile
+                  label={totalMonthLitres ? "Liters" : "Output VAT"}
+                  value={totalMonthLitres ?? formatCompactPesos(data.monthOutputVatCentavos)}
+                />
+                <StatTile
+                  label="Payables"
+                  value={formatCompactPesos(data.payablesCentavos)}
+                  valueClassName={toBigInt(data.payablesCentavos) === 0n ? "text-[var(--pos)]" : undefined}
+                />
+              </div>
+            </div>
+
+            {/* 3. To do today */}
+            <div className="nines-panel flex flex-col p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <b className="text-[14.5px] font-semibold">To do today</b>
+                {todos.length === 0 ? (
+                  <Badge variant="success" dot>
+                    Done
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary">{todos.length} left</Badge>
+                )}
+              </div>
+
+              {todos.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
+                  <PixelArt kind="done" px={7} className="mb-2.5" />
+                  <p className="text-[15px] font-semibold text-foreground">
+                    All caught up, {firstName(me.user?.name ?? "")}
+                  </p>
+                  <p className="mt-1 max-w-[260px] text-[12.5px] text-muted-foreground">
+                    {fuel
+                      ? "Shifts counted, payments recorded, tanks look fine. Go grab a merienda."
+                      : "Cash balanced, bills clear, books up to date. Go grab a merienda."}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-1.5">
+                  {todos.map((item) => (
+                    <div
+                      key={item.id}
+                      className="nines-tile grid grid-cols-[1fr_auto] items-center gap-2.5 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <b className="block truncate text-[13.5px] font-medium text-foreground">{item.title}</b>
+                        <span className="block truncate text-[12px] text-muted-foreground">{item.subtitle}</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-right">
+                        <span
+                          className={cn(
+                            "text-[13px] font-semibold tabular-nums",
+                            item.amountTone === "neg" ? "text-[var(--neg)]" : "text-foreground",
+                          )}
+                        >
+                          {item.amount}
+                        </span>
+                        <Button asChild size="sm" variant={item.actionPrimary ? "default" : "outline"}>
+                          <Link to={item.href}>{item.actionLabel}</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </section>
 
-          {alerts.length > 0 ? (
-            <section className="rounded-2xl border border-rose-200/80 bg-rose-50/70 p-4 dark:border-rose-900/50 dark:bg-rose-950/30">
-              <div className="mb-3 flex items-center gap-2">
-                <h2 className="text-[15px] font-semibold tracking-[-0.02em]">Critical alerts</h2>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-semibold text-white">
-                  {alerts.length}
-                </span>
+          {/* Middle 2-column charts */}
+          <section className="grid gap-3.5 lg:grid-cols-[1.3fr_1fr]">
+            <div className="nines-panel p-5">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[18px] font-semibold leading-snug tracking-[-0.015em]">
+                    {fuel && (monthlyRes.data?.products?.length ?? 0) > 0 ? "Sales by fuel type" : "Monthly breakdown"}
+                  </h2>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    {fuel && (monthlyRes.data?.products?.length ?? 0) > 0
+                      ? "Pixel bars scaled by monthly volume"
+                      : "Sales, net revenue, receivables, and expenses"}
+                  </p>
+                </div>
+                {fuel && (monthlyRes.data?.products?.length ?? 0) > 0 ? (
+                  <SegmentedControl
+                    value={barMetric}
+                    onChange={setBarMetric}
+                    options={[
+                      { value: "liters", label: "Liters" },
+                      { value: "pesos", label: "Pesos" },
+                    ]}
+                  />
+                ) : null}
               </div>
-              <ul className="grid gap-2">
-                {alerts.map((alert) => (
-                  <li key={alert.id}>
-                    <Link
-                      to={alert.href}
-                      className="flex items-start gap-3 rounded-xl bg-card/80 px-3 py-3 transition-colors hover:bg-card"
-                    >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
-                          alert.tone === "danger" ? "bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200" : "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
-                        )}
-                      >
-                        {alert.tone === "danger" ? <Wallet className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
-                      </span>
-                      <span className="min-w-0 flex-1 text-left">
-                        <span className="block text-[13px] font-semibold text-foreground">{alert.title}</span>
-                        <span className="block text-[12px] text-muted-foreground">{alert.detail}</span>
-                      </span>
-                      <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
 
-          <section className="grid gap-3 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-card p-5">
-              <div className="mb-4 flex items-baseline justify-between gap-3">
-                <h2 className="text-[15px] font-semibold tracking-[-0.02em]">Sales · last 14 days</h2>
-                <p className="text-[12px] text-muted-foreground">Trend</p>
-              </div>
-              {data.series.every((point) => point.salesCentavos === "0") ? (
+              {barItems.every((item) => item.value === 0) ? (
                 <EmptyState
-                  className="border-0 px-0 py-8"
-                  title="No sales in the last two weeks"
-                  description="Record a sale or a shift, and the days will show up here."
+                  art={fuel ? "pump" : "coins"}
+                  artPx={6}
+                  className="border-0 bg-transparent py-6 shadow-none"
+                  title={fuel ? "Pumps are warming up" : "No sales yet this month"}
+                  description={
+                    fuel
+                      ? "No sales yet. They'll appear here as shifts or invoices are recorded."
+                      : "Record your first sale to see your monthly breakdown here."
+                  }
                   action={
-                    <Button asChild>
-                      <Link to="/sales/new">Create invoice</Link>
+                    <Button asChild size="sm">
+                      <Link to="/sales/new">New sale</Link>
                     </Button>
                   }
                 />
               ) : (
-                <SalesChart series={data.series} />
+                <PixelBarChart items={barItems} columns={8} />
               )}
             </div>
-            <div className="rounded-2xl border border-border bg-card p-5">
-              <div className="mb-4 flex items-baseline justify-between gap-3">
-                <h2 className="text-[15px] font-semibold tracking-[-0.02em]">This month</h2>
-                <p className="text-[12px] text-muted-foreground">Sales vs expenses</p>
+
+            <div className="nines-panel p-5">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[18px] font-semibold leading-snug tracking-[-0.015em]">Daily sales trend</h2>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">Last 14 days · gross vs. net of VAT</p>
+                </div>
+                <div className="flex items-center gap-3 text-[12px] text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <SeriesSquare tone="blue" />
+                    Gross
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <SeriesSquare tone="cyan" />
+                    Net
+                  </span>
+                </div>
               </div>
-              <MonthDonut salesCentavos={data.monthSalesCentavos} expensesCentavos={data.monthExpensesCentavos} />
+
+              {data.series.every((pt) => pt.salesCentavos === "0") ? (
+                <EmptyState
+                  art={fuel ? "pump" : "receipt"}
+                  artPx={6}
+                  className="border-0 bg-transparent py-6 shadow-none"
+                  title="No trend data yet"
+                  description="Once daily sales or shifts come in, the 14-day dotted trend will draw here."
+                />
+              ) : (
+                <DottedTrendChart labels={trendLabels} series={trendSeries} />
+              )}
             </div>
+          </section>
+
+          {/* Bottom split: Customers table + selected customer detail */}
+          <section className="grid gap-3.5 lg:grid-cols-[1fr_380px]">
+            <div className="nines-panel overflow-hidden px-2 pb-2 pt-4">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3 px-3">
+                <div>
+                  <h2 className="text-[18px] font-semibold leading-snug tracking-[-0.015em]">
+                    Customers with balances
+                  </h2>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    {formatCentavos(data.receivablesCentavos)} owed across {customers.length} customers
+                  </p>
+                </div>
+                <SegmentedControl
+                  value={customerFilter}
+                  onChange={setCustomerFilter}
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "owed", label: "Owes you" },
+                    { value: "near", label: "Near limit" },
+                  ]}
+                />
+              </div>
+
+              {filteredCustomers.length === 0 ? (
+                <EmptyState
+                  art="coins"
+                  artPx={8}
+                  className="border-0 bg-transparent py-10 shadow-none"
+                  title={customerFilter === "all" ? "Nobody owes you a peso" : "No customers match this filter"}
+                  description={
+                    customerFilter === "all"
+                      ? "Every customer has paid up. When you sell on credit, their balance will show here."
+                      : "Switch back to All to see every customer profile."
+                  }
+                  action={
+                    <>
+                      <Button asChild>
+                        <Link to="/customers">Add customer</Link>
+                      </Button>
+                      <Button asChild variant="outline">
+                        <Link to="/sales/new">Sell on credit</Link>
+                      </Button>
+                    </>
+                  }
+                />
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th className="nines-table-head">Customer</th>
+                          <th className="nines-table-head">Credit used</th>
+                          <th className="nines-table-head">Status</th>
+                          <th className="nines-table-head text-right">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredCustomers.map((customer) => {
+                          const bal = toBigInt(customer.balanceCentavos);
+                          const pct = creditPercent(customer);
+                          const isSelected = customer.id === selectedCustomerId;
+                          const meterTone: MeterTone =
+                            pct != null && pct >= 85 ? "warn" : pct != null && pct >= 100 ? "neg" : "blue";
+
+                          return (
+                            <tr
+                              key={customer.id}
+                              onClick={() => setSelectedCustomerId(customer.id)}
+                              className={cn(
+                                "cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-[var(--overlay)]",
+                                isSelected && "bg-[var(--overlay)]",
+                              )}
+                            >
+                              <td className="nines-table-cell">
+                                <b className="block font-semibold text-foreground">{customer.name}</b>
+                                <span
+                                  className={cn(
+                                    "mt-0.5 block text-[12px] text-muted-foreground",
+                                    customer.tin && "font-mono",
+                                  )}
+                                >
+                                  {customer.tin
+                                    ? `TIN ${customer.tin}`
+                                    : customer.allowsCharge === false
+                                      ? "Individual · Cash only"
+                                      : customer.type === "ORGANIZATION"
+                                        ? "Organization"
+                                        : "Individual"}
+                                </span>
+                              </td>
+                              <td className="nines-table-cell w-[210px]">
+                                {pct == null ? (
+                                  <span className="text-[12.5px] text-muted-foreground">—</span>
+                                ) : (
+                                  <div className="flex items-center gap-2">
+                                    <BlockMeter total={18} percent={pct} tone={meterTone} size="sm" className="flex-1" />
+                                    <span className="w-8 text-right text-[12px] text-muted-foreground">{pct}%</span>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="nines-table-cell">
+                                {customer.allowsCharge === false ? (
+                                  <Badge variant="secondary">Cash</Badge>
+                                ) : bal === 0n ? (
+                                  <Badge variant="success" dot>
+                                    Settled
+                                  </Badge>
+                                ) : pct != null && pct >= 85 ? (
+                                  <Badge variant="destructive" dot>
+                                    Near limit
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="warning" dot>
+                                    Open balance
+                                  </Badge>
+                                )}
+                              </td>
+                              <td className="nines-table-cell text-right font-semibold text-foreground">
+                                {formatCentavos(customer.balanceCentavos)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="px-3">
+                    <EndOfList label={`That’s everyone · ${filteredCustomers.length} customer${filteredCustomers.length === 1 ? "" : "s"}`} />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Right customer detail panel */}
+            <aside className="nines-panel flex flex-col justify-between p-5">
+              {selectedSummary ? (
+                <>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <b className="truncate text-[15px] font-semibold text-foreground">{selectedSummary.name}</b>
+                      <Badge
+                        variant={
+                          toBigInt(selectedSummary.balanceCentavos) === 0n
+                            ? "success"
+                            : (creditPercent(selectedSummary) ?? 0) >= 85
+                              ? "destructive"
+                              : "warning"
+                        }
+                      >
+                        {toBigInt(selectedSummary.balanceCentavos) === 0n
+                          ? "Settled"
+                          : (creditPercent(selectedSummary) ?? 0) >= 85
+                            ? "Watch"
+                            : "Open"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-[12.5px] text-muted-foreground">
+                      {[selectedDetail?.contactPerson, selectedSummary.phone || "No phone"].filter(Boolean).join(" · ")}
+                    </p>
+
+                    <div className="nines-tile my-4 rounded-[14px] p-4">
+                      <span className="text-[12px] font-medium text-muted-foreground">Owes you</span>
+                      <div className="mt-1 text-[30px] font-semibold leading-tight tracking-[-0.03em] tabular-nums text-foreground">
+                        {formatCentavos(selectedSummary.balanceCentavos)}
+                      </div>
+                      {creditPercent(selectedSummary) != null ? (
+                        <div className="mt-3">
+                          <BlockMeter
+                            total={20}
+                            percent={creditPercent(selectedSummary) ?? 0}
+                            tone={(creditPercent(selectedSummary) ?? 0) >= 85 ? "warn" : "blue"}
+                            size="sm"
+                            label={`${creditPercent(selectedSummary)}% of ${formatCompactPesos(selectedSummary.creditLimitCentavos ?? "0")} limit`}
+                            valueText={`${formatCompactPesos(
+                              String(
+                                toBigInt(selectedSummary.creditLimitCentavos) > toBigInt(selectedSummary.balanceCentavos)
+                                  ? toBigInt(selectedSummary.creditLimitCentavos) - toBigInt(selectedSummary.balanceCentavos)
+                                  : 0n,
+                              ),
+                            )} left`}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <StatTile
+                        label="Tax"
+                        value={
+                          selectedSummary.taxTreatment === "VAT_EXEMPT"
+                            ? "Exempt"
+                            : selectedSummary.taxTreatment === "ZERO_RATED"
+                              ? "0%"
+                              : "VAT 12%"
+                        }
+                      />
+                      <StatTile
+                        label="Terms"
+                        value={
+                          selectedDetail?.paymentTermsDays
+                            ? `Net ${selectedDetail.paymentTermsDays}`
+                            : selectedSummary.allowsCharge === false
+                              ? "Cash"
+                              : "Open"
+                        }
+                      />
+                      <StatTile
+                        label="Type"
+                        value={selectedSummary.type === "ORGANIZATION" ? "Org" : "Indiv."}
+                      />
+                    </div>
+
+                    <p className="mb-1.5 mt-4 text-[12px] font-medium text-muted-foreground">Recent charges</p>
+                    {selectedDetail && selectedDetail.charges.length > 0 ? (
+                      <div className="divide-y divide-border">
+                        {selectedDetail.charges.slice(0, 3).map((charge) => (
+                          <div key={charge.id} className="flex items-center justify-between gap-2 py-2.5 text-[13px]">
+                            <div className="min-w-0">
+                              <span className="block truncate font-mono text-[12.5px] text-foreground">
+                                {charge.note || "Credit charge"}
+                              </span>
+                              <span className="block text-[12px] text-muted-foreground">
+                                {formatDate(charge.businessDate)}
+                                {charge.dueDate ? ` · due ${formatDate(charge.dueDate)}` : ""}
+                              </span>
+                            </div>
+                            <b className="shrink-0 tabular-nums text-foreground">
+                              {formatCentavos(charge.amountCentavos)}
+                            </b>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="py-3 text-[12.5px] text-muted-foreground">No open charges for this customer.</p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex gap-2">
+                    <Button asChild className="flex-1">
+                      <Link to={`/customers/${selectedSummary.id}`}>Record payment</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="flex-1">
+                      <Link to={`/customers/${selectedSummary.id}`}>View profile</Link>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+                  <PixelArt kind="coins" px={7} className="mb-3" />
+                  <p className="text-[15px] font-semibold">Pick a customer</p>
+                  <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    Click any row on the left to inspect credit usage and open charges.
+                  </p>
+                </div>
+              )}
+            </aside>
           </section>
         </>
       ) : null}
-    </div>
-  );
-}
-
-function ChipLink({ to, children }: { to: string; children: React.ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3.5 text-[12px] font-medium text-foreground transition-colors hover:bg-surface-hover"
-    >
-      {children}
-    </Link>
-  );
-}
-
-function Metric({
-  value,
-  label,
-  href,
-  testId,
-  className,
-}: {
-  value: string;
-  label: string;
-  href: string;
-  testId?: string;
-  className?: string;
-}) {
-  return (
-    <Link to={href} className={cn("grid gap-1 text-center transition-opacity hover:opacity-80", className)}>
-      <p className="text-[22px] font-bold tracking-[-0.04em] tabular-nums text-foreground sm:text-[24px]" data-testid={testId}>
-        {value}
-      </p>
-      <p className="text-[12px] text-muted-foreground">{label}</p>
-    </Link>
-  );
-}
-
-function SalesChart({ series }: { series: Dashboard["series"] }) {
-  const max = series.reduce((highest, point) => {
-    const value = BigInt(point.salesCentavos);
-    return value > highest ? value : highest;
-  }, 1n);
-  const points = series.map((point, index) => {
-    const x = series.length <= 1 ? 0 : (index / (series.length - 1)) * 100;
-    const y = 100 - Number((BigInt(point.salesCentavos) * 1000n) / max) / 10;
-    return `${x},${Math.min(98, Math.max(2, y))}`;
-  });
-
-  return (
-    <div>
-      <div className="relative h-44 w-full" aria-hidden="true">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
-          <defs>
-            <linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--chart)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="var(--chart)" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          <polyline fill="url(#salesFill)" stroke="none" points={`0,100 ${points.join(" ")} 100,100`} />
-          <polyline fill="none" stroke="var(--chart)" strokeWidth="2" vectorEffect="non-scaling-stroke" points={points.join(" ")} />
-        </svg>
-      </div>
-      <div className="mt-3 flex justify-between text-[12px] text-muted-foreground">
-        <span>{formatDate(series[0]?.date ?? "")}</span>
-        <span>{formatDate(series[series.length - 1]?.date ?? "")}</span>
-      </div>
-    </div>
-  );
-}
-
-function MonthDonut({ salesCentavos, expensesCentavos }: { salesCentavos: string; expensesCentavos: string }) {
-  const sales = Number(BigInt(salesCentavos));
-  const expenses = Number(BigInt(expensesCentavos));
-  const total = Math.max(sales + expenses, 1);
-  const salesPct = (sales / total) * 100;
-  const expensePct = (expenses / total) * 100;
-  const r = 36;
-  const c = 2 * Math.PI * r;
-  const salesLen = (salesPct / 100) * c;
-  const expenseLen = (expensePct / 100) * c;
-
-  return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center sm:gap-8">
-      <div className="relative h-40 w-40">
-        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-          <circle cx="50" cy="50" r={r} fill="none" stroke="var(--border)" strokeWidth="12" />
-          <circle
-            cx="50"
-            cy="50"
-            r={r}
-            fill="none"
-            stroke="var(--chart)"
-            strokeWidth="12"
-            strokeDasharray={`${salesLen} ${c - salesLen}`}
-            strokeLinecap="butt"
-          />
-          <circle
-            cx="50"
-            cy="50"
-            r={r}
-            fill="none"
-            stroke="#f59e0b"
-            strokeWidth="12"
-            strokeDasharray={`${expenseLen} ${c - expenseLen}`}
-            strokeDashoffset={-salesLen}
-            strokeLinecap="butt"
-          />
-        </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <p className="text-[11px] text-muted-foreground">Net</p>
-          <p className="text-[13px] font-semibold tabular-nums tracking-tight">
-            {formatCentavos(String(BigInt(salesCentavos) - BigInt(expensesCentavos)))}
-          </p>
-        </div>
-      </div>
-      <ul className="grid gap-2 text-left text-[13px]">
-        <li className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-chart" />
-          <span className="text-muted-foreground">Sales</span>
-          <span className="ml-auto font-semibold tabular-nums">{formatCentavos(salesCentavos)}</span>
-        </li>
-        <li className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-          <span className="text-muted-foreground">Expenses</span>
-          <span className="ml-auto font-semibold tabular-nums">{formatCentavos(expensesCentavos)}</span>
-        </li>
-      </ul>
     </div>
   );
 }

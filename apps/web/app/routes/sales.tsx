@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { formatCentavos, formatDate } from "@nines/shared";
 import { EmptyState, EntityCell, LoadingBlock, PageHeader } from "~/components/page";
+import { EndOfList } from "~/components/pixel-viz";
 import { Avatar } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -57,7 +58,9 @@ export default function SalesPage() {
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.invoices.length === 0 ? (
         <EmptyState
-          title="No invoices yet"
+          art="pump"
+          artPx={7}
+          title="No sales yet"
           description="Create your first invoice when you sell goods or services."
           action={
             <Button asChild>
@@ -68,53 +71,54 @@ export default function SalesPage() {
       ) : null}
 
       {data && data.invoices.length > 0 ? (
-        <div className="nines-panel overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="nines-table-head w-10" />
-                <th className="nines-table-head">Invoice</th>
-                <th className="nines-table-head">Customer</th>
-                <th className="nines-table-head">Status</th>
-                <th className="nines-table-head text-right">Amount</th>
-                <th className="nines-table-head">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.invoices.map((invoice) => {
-                const customer = invoice.buyerName || invoice.customerName || "Walk-in";
-                const status = paymentStatus(String(invoice.paymentMethod));
-                return (
-                  <tr key={invoice.id} className="nines-row border-b border-border last:border-0">
-                    <td className="nines-table-cell">
-                      <span className="inline-block h-4 w-4 rounded border border-border" aria-hidden />
-                    </td>
-                    <td className="nines-table-cell">
-                      <Link to={`/sales/${invoice.id}`} className="font-semibold text-foreground hover:text-primary">
-                        {invoice.number}
-                      </Link>
-                    </td>
-                    <td className="nines-table-cell">
-                      <Link to={`/sales/${invoice.id}`} className="flex items-center gap-3">
-                        <Avatar name={customer} size="sm" />
-                        <EntityCell
-                          name={customer}
-                          subtitle={invoice.isSeniorOrPwd ? "SC/PWD" : String(invoice.paymentMethod)}
-                        />
-                      </Link>
-                    </td>
-                    <td className="nines-table-cell">
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                    </td>
-                    <td className={cn("nines-table-cell text-right font-semibold tabular-nums")}>
-                      {formatCentavos(invoice.totalCentavos)}
-                    </td>
-                    <td className="nines-table-cell text-muted-foreground">{formatDate(invoice.businessDate)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="nines-panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className="nines-table-head">Invoice</th>
+                  <th className="nines-table-head">Customer</th>
+                  <th className="nines-table-head">Status</th>
+                  <th className="nines-table-head text-right">Amount</th>
+                  <th className="nines-table-head">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.invoices.map((invoice) => {
+                  const customer = invoice.buyerName || invoice.customerName || "Walk-in";
+                  const status = paymentStatus(String(invoice.paymentMethod));
+                  return (
+                    <tr key={invoice.id} className="nines-table-row">
+                      <td className="nines-table-cell">
+                        <Link to={`/sales/${invoice.id}`} className="font-mono text-[13px] font-medium text-foreground hover:text-[var(--blue)]">
+                          {invoice.number}
+                        </Link>
+                      </td>
+                      <td className="nines-table-cell">
+                        <Link to={`/sales/${invoice.id}`} className="flex items-center gap-3">
+                          <Avatar name={customer} size="sm" />
+                          <EntityCell
+                            name={customer}
+                            subtitle={invoice.isSeniorOrPwd ? "SC/PWD" : String(invoice.paymentMethod)}
+                          />
+                        </Link>
+                      </td>
+                      <td className="nines-table-cell">
+                        <Badge variant={status.variant} dot>{status.label}</Badge>
+                      </td>
+                      <td className={cn("nines-table-cell text-right font-semibold tabular-nums")}>
+                        {formatCentavos(invoice.totalCentavos)}
+                      </td>
+                      <td className="nines-table-cell text-muted-foreground">{formatDate(invoice.businessDate)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4">
+            <EndOfList label={`That’s all · ${data.invoices.length} invoice${data.invoices.length === 1 ? "" : "s"}`} />
+          </div>
         </div>
       ) : null}
     </div>

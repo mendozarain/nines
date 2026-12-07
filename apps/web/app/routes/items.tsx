@@ -85,7 +85,12 @@ export default function ItemsPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.items.length === 0 ? (
-        <EmptyState title="No items yet" description="Add products or services so cashiers can pick them on a sale." />
+        <EmptyState
+          art="receipt"
+          artPx={8}
+          title="No items yet"
+          description="Add products or services so cashiers can pick them on a sale."
+        />
       ) : null}
       <div className="grid gap-2">
         {data?.items.map((item) => (

@@ -41,7 +41,12 @@ export default function ReportsPage() {
           {daily.loading ? <LoadingBlock /> : null}
           {daily.error ? <p className="text-sm text-destructive">{daily.error}</p> : null}
           {daily.data && daily.data.shiftCount === 0 && daily.data.expenses.length === 0 ? (
-            <EmptyState title="Nothing recorded for this day" description="Choose another date, or record a shift." />
+            <EmptyState
+              art="pump"
+              artPx={7}
+              title="Nothing recorded for this day"
+              description="Choose another date, or record a sale or shift."
+            />
           ) : null}
           {daily.data && (daily.data.shiftCount > 0 || daily.data.expenses.length > 0) ? (
             <>
@@ -88,7 +93,12 @@ export default function ReportsPage() {
                 <Summary label="Shifts" value={<span>{monthly.data.shiftCount}</span>} />
               </div>
               {monthly.data.products.length === 0 ? (
-                <EmptyState title="No fuel sales this month" description="Shifts you record will be grouped by Diesel, Unleaded, Premium, and any other fuel." />
+                <EmptyState
+                  art="pump"
+                  artPx={7}
+                  title="Pumps are warming up"
+                  description="Shifts you record will be grouped by Diesel, Unleaded, Premium, and any other fuel."
+                />
               ) : (
                 <ProductTable products={monthly.data.products} />
               )}

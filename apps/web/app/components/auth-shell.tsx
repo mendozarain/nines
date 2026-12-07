@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { BrandMark } from "~/components/pixel-art";
+import { ThemeToggle } from "~/components/theme-toggle";
 
 export function AuthShell({
   title,
@@ -10,18 +12,18 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-16">
+    <main className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-14">
+      <div className="absolute right-5 top-5">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-[400px]">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">
-            N
-          </div>
-          <p className="text-[28px] font-bold tracking-[-0.04em]">Nines</p>
-          <p className="mt-1 text-[14px] text-muted-foreground">Books for Philippine small businesses</p>
+        <div className="mb-7 flex flex-col items-center text-center">
+          <BrandMark size="lg" />
+          <p className="mt-2.5 text-[13.5px] text-muted-foreground">Books for Philippine small businesses</p>
         </div>
-        <div className="nines-frame rounded-[24px] px-6 py-7">
-          <h1 className="text-[22px] font-bold tracking-[-0.03em]">{title}</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">{subtitle}</p>
+        <div className="nines-panel p-6 sm:p-7">
+          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">{title}</h1>
+          <p className="mt-1 text-[13.5px] text-muted-foreground">{subtitle}</p>
           <div className="mt-6 grid gap-4">{children}</div>
         </div>
       </div>

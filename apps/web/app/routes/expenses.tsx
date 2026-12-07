@@ -109,7 +109,12 @@ export default function ExpensesPage() {
       {loading ? <LoadingBlock /> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data && data.expenses.length === 0 ? (
-        <EmptyState title="No expenses this month" description="Add wages, bills, and other money that left the station." />
+        <EmptyState
+          art="receipt"
+          artPx={8}
+          title="No expenses this month"
+          description="Add wages, bills, and other money that left the business."
+        />
       ) : null}
       <div className="grid gap-2">
         {data?.expenses.map((expense) => (

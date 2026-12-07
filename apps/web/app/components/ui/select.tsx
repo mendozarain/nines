@@ -5,7 +5,7 @@ function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
   return (
     <select
       className={cn(
-        "flex h-10 w-full rounded-[10px] border border-border bg-card px-3 text-[14px] outline-none transition-colors hover:border-border focus:border-primary/40 focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-10 w-full rounded-[10px] border border-border bg-surface-2 px-3 text-[14px] text-foreground outline-none transition-colors hover:border-[var(--line-2)] focus:border-[var(--blue)] focus:ring-0 focus:shadow-[0_0_0_3px_var(--info-bg)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

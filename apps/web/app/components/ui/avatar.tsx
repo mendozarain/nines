@@ -1,12 +1,11 @@
 import { cn } from "~/lib/utils";
 
 const palette = [
-  "bg-sky-100 text-sky-700",
-  "bg-violet-100 text-violet-700",
-  "bg-amber-100 text-amber-800",
-  "bg-emerald-100 text-emerald-700",
-  "bg-rose-100 text-rose-700",
-  "bg-indigo-100 text-indigo-700",
+  "bg-[linear-gradient(135deg,#F5B38A,#D9779A)] text-[#2A0F0F]",
+  "bg-[linear-gradient(135deg,#7CB8FF,#4D7BFF)] text-[#0A1433]",
+  "bg-[linear-gradient(135deg,#6EE7B7,#22B8E6)] text-[#082421]",
+  "bg-[linear-gradient(135deg,#FDE047,#F59E0B)] text-[#2C1804]",
+  "bg-[linear-gradient(135deg,#C4B5FD,#7C5CFF)] text-[#170C33]",
 ];
 
 function hashHue(value: string) {
@@ -31,7 +30,7 @@ export function Avatar({
   className?: string;
   size?: "sm" | "md" | "lg";
 }) {
-  const sizeClass = size === "sm" ? "h-8 w-8 text-[11px]" : size === "lg" ? "h-10 w-10 text-sm" : "h-9 w-9 text-xs";
+  const sizeClass = size === "sm" ? "h-8 w-8 text-[12px]" : size === "lg" ? "h-10 w-10 text-sm" : "h-9 w-9 text-[12.5px]";
   return (
     <span
       className={cn(

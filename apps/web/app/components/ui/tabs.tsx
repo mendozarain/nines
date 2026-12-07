@@ -7,7 +7,10 @@ const Tabs = TabsPrimitive.Root;
 function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
-      className={cn("inline-flex h-auto w-full items-center gap-5 border-b border-border", className)}
+      className={cn(
+        "inline-flex w-fit items-center gap-[2px] rounded-[10px] border border-border bg-surface-2 p-[3px]",
+        className,
+      )}
       {...props}
     />
   );
@@ -17,8 +20,8 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "relative -mb-px pb-3 text-[14px] font-medium text-muted-foreground transition-colors",
-        "data-[state=active]:text-foreground data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:rounded-full data-[state=active]:after:bg-primary",
+        "rounded-[7px] px-3.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors",
+        "data-[state=active]:bg-[var(--inv-bg)] data-[state=active]:text-[var(--inv-text)]",
         "hover:text-foreground",
         className,
       )}
